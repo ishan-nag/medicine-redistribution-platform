@@ -5,6 +5,7 @@ from pathlib import Path
 from numbers import Real
 from typing import Any
 
+from app.cleanup import SanitizedInput
 from app.features import model_features
 
 RISK_LABELS = ("LOW", "MEDIUM", "HIGH")
@@ -16,17 +17,30 @@ def rule_risk(
     average_monthly_sales: float,
     recent_sales: float,
     days_until_expiry: float,
+    pending_incoming_stock: float = 0.0,
 ) -> str:
-    values = (current_stock, average_monthly_sales, recent_sales, days_until_expiry)
+    values = (
+        current_stock,
+        average_monthly_sales,
+        recent_sales,
+        days_until_expiry,
+        pending_incoming_stock,
+    )
     if any(value < 0 for value in values):
         raise ValueError("Inventory values cannot be negative")
 
+    if days_until_expiry <= 0:
+        return "HIGH"
+    if current_stock <= 0:
+        return "LOW"
+
+    effective_stock = current_stock + pending_incoming_stock
     sales_rate = 0.7 * average_monthly_sales + 0.3 * recent_sales
     expected_consumption = sales_rate * (days_until_expiry / 30)
 
-    if current_stock > 2 * expected_consumption:
+    if effective_stock > 2 * expected_consumption:
         return "HIGH"
-    if current_stock > expected_consumption:
+    if effective_stock > expected_consumption:
         return "MEDIUM"
     return "LOW"
 
@@ -65,25 +79,27 @@ class RiskPredictor:
             return candidate
         return None
 
-    def predict(
-        self,
-        current_stock: float,
-        average_monthly_sales: float,
-        recent_sales: float,
-        days_until_expiry: float,
-    ) -> tuple[str, bool]:
+    def predict(self, inputs: SanitizedInput) -> tuple[str, bool]:
+        if inputs.days_until_expiry <= 0:
+            return "HIGH", True
+        if inputs.current_stock <= 0:
+            return "LOW", True
+
         fallback = rule_risk(
-            current_stock,
-            average_monthly_sales,
-            recent_sales,
-            days_until_expiry,
+            inputs.current_stock,
+            inputs.average_monthly_sales,
+            inputs.recent_sales,
+            inputs.days_until_expiry,
+            inputs.pending_incoming_stock,
         )
 
         if self.model is None:
             return fallback, True
 
         features = model_features(
-            [[current_stock, average_monthly_sales, recent_sales, days_until_expiry]]
+            inputs.numeric_values(),
+            [inputs.medicine_category],
+            [inputs.is_seasonal],
         )
         try:
             raw_prediction = self.model.predict(features)

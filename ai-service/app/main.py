@@ -1,9 +1,10 @@
 from fastapi import FastAPI
 
+from app.cleanup import sanitize_predict_request
 from app.model import RiskPredictor
 from app.schemas import PredictRequest, PredictResponse
 
-app = FastAPI(title="Medicine Expiry Risk Service", version="0.1.0")
+app = FastAPI(title="Medicine Expiry Risk Service", version="0.2.0")
 predictor = RiskPredictor()
 
 
@@ -14,10 +15,6 @@ def health() -> dict[str, bool | str]:
 
 @app.post("/predict", response_model=PredictResponse)
 def predict(payload: PredictRequest) -> PredictResponse:
-    risk, fallback_used = predictor.predict(
-        payload.current_stock,
-        payload.average_monthly_sales,
-        payload.recent_sales,
-        payload.days_until_expiry,
-    )
+    clean = sanitize_predict_request(payload)
+    risk, fallback_used = predictor.predict(clean)
     return PredictResponse(risk=risk, fallback_used=fallback_used)

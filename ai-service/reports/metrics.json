@@ -2,18 +2,87 @@
   "dataset": {
     "path": "data\\synthetic_inventory_risk.csv",
     "rows": 4000,
+    "raw_feature_order": [
+      "currentStock",
+      "averageMonthlySales",
+      "recentSales",
+      "daysUntilExpiry",
+      "unitPrice",
+      "pendingIncomingStock",
+      "medicineCategory",
+      "isSeasonal"
+    ],
+    "numeric_feature_order": [
+      "currentStock",
+      "averageMonthlySales",
+      "recentSales",
+      "daysUntilExpiry",
+      "unitPrice",
+      "pendingIncomingStock"
+    ],
+    "model_feature_order": [
+      "currentStock",
+      "averageMonthlySales",
+      "recentSales",
+      "daysUntilExpiry",
+      "unitPrice",
+      "pendingIncomingStock",
+      "isSeasonal",
+      "medicineCategory_Chronic",
+      "medicineCategory_Acute",
+      "medicineCategory_Seasonal",
+      "medicineCategory_General",
+      "salesRate",
+      "expectedConsumption",
+      "stockToExpectedRatio",
+      "remainingMonths",
+      "salesTrend"
+    ],
     "class_counts": {
-      "LOW": 1581,
-      "MEDIUM": 1219,
-      "HIGH": 1200
+      "LOW": 1670,
+      "MEDIUM": 927,
+      "HIGH": 1403
     },
-    "rule_agreement": 0.93275
+    "category_counts": {
+      "Chronic": 1458,
+      "Acute": 963,
+      "Seasonal": 775,
+      "General": 804
+    },
+    "edge_case_counts": {
+      "zero_sales": 229,
+      "expired": 74,
+      "out_of_stock": 553,
+      "high_stock_short_expiry": 185,
+      "seasonal_dips": 312
+    },
+    "rule_agreement": 0.9265
+  },
+  "cleanup_rules": {
+    "recentSales": "missing or blank -> averageMonthlySales",
+    "medicineCategory": "case-insensitive, whitespace stripped; unknown or blank -> General",
+    "unitPrice": "missing -> 0.0",
+    "pendingIncomingStock": "missing -> 0",
+    "isSeasonal": "missing -> false",
+    "non_numeric_or_non_finite": "coerced to safe defaults",
+    "negative_numbers": "clamped to zero",
+    "daysUntilExpiry<=0": "HIGH, model skipped (expired)",
+    "currentStock<=0": "LOW, model skipped (out of stock)",
+    "edge_case_precedence": "expired overrides out-of-stock"
+  },
+  "derived_features": {
+    "salesRate": "0.7 * averageMonthlySales + 0.3 * recentSales",
+    "expectedConsumption": "salesRate * (daysUntilExpiry / 30)",
+    "stockToExpectedRatio": "currentStock / (expectedConsumption + 1e-6)",
+    "remainingMonths": "daysUntilExpiry / 30",
+    "salesTrend": "recentSales / (averageMonthlySales + 1e-6)"
   },
   "split": {
     "test_size": 0.2,
     "random_state": 42,
     "cv_folds": 3,
-    "cv_scoring": "f1_macro"
+    "cv_scoring": "f1_macro",
+    "test_rule_agreement": 0.93
   },
   "models": {
     "Decision Tree": {
@@ -22,73 +91,81 @@
         "min_samples_leaf": "[2, 5, 10]"
       },
       "best_params": {
-        "max_depth": "8",
-        "min_samples_leaf": "2"
+        "max_depth": "12",
+        "min_samples_leaf": "10"
       },
-      "cv_f1_macro": 0.9198526599884809,
-      "accuracy": 0.9125,
-      "f1_macro": 0.9127493608653494,
-      "f1_weighted": 0.9141013079694844,
+      "cv_f1_macro": 0.8987278972733025,
+      "accuracy": 0.91875,
+      "f1_macro": 0.9079252750573387,
+      "f1_weighted": 0.9192540847627895,
       "confusion_matrix": [
         [
-          283,
-          33,
-          0
+          308,
+          25,
+          1
         ],
         [
-          10,
-          228,
-          6
+          14,
+          157,
+          14
         ],
         [
           0,
-          21,
-          219
+          11,
+          270
         ]
       ],
       "classification_report": {
         "LOW": {
-          "precision": 0.9658703071672355,
-          "recall": 0.8955696202531646,
-          "f1-score": 0.9293924466338259,
-          "support": 316.0
+          "precision": 0.9565217391304348,
+          "recall": 0.9221556886227545,
+          "f1-score": 0.9390243902439024,
+          "support": 334.0
         },
         "MEDIUM": {
-          "precision": 0.8085106382978723,
-          "recall": 0.9344262295081968,
-          "f1-score": 0.8669201520912547,
-          "support": 244.0
+          "precision": 0.8134715025906736,
+          "recall": 0.8486486486486486,
+          "f1-score": 0.8306878306878307,
+          "support": 185.0
         },
         "HIGH": {
-          "precision": 0.9733333333333334,
-          "recall": 0.9125,
-          "f1-score": 0.9419354838709677,
-          "support": 240.0
+          "precision": 0.9473684210526315,
+          "recall": 0.9608540925266904,
+          "f1-score": 0.9540636042402827,
+          "support": 281.0
         },
-        "accuracy": 0.9125,
+        "accuracy": 0.91875,
         "macro avg": {
-          "precision": 0.9159047595994805,
-          "recall": 0.9141652832537871,
-          "f1-score": 0.9127493608653494,
+          "precision": 0.90578722092458,
+          "recall": 0.9105528099326978,
+          "f1-score": 0.9079252750573387,
           "support": 800.0
         },
         "weighted avg": {
-          "precision": 0.9201145160119091,
-          "recall": 0.9125,
-          "f1-score": 0.9141013079694844,
+          "precision": 0.9202262689557866,
+          "recall": 0.91875,
+          "f1-score": 0.9192540847627895,
           "support": 800.0
         }
       },
       "importance_source": "native",
       "feature_importance": {
-        "currentStock": 0.0027036282407662546,
-        "averageMonthlySales": 0.0,
-        "recentSales": 0.003682791408648434,
-        "daysUntilExpiry": 0.001276520274774813,
-        "salesRate": 0.0035705140247300734,
-        "expectedConsumption": 0.004740663443517006,
-        "stockToExpectedRatio": 0.9829879859050241,
-        "remainingMonths": 0.0010378967025392307
+        "currentStock": 0.009555446774176553,
+        "averageMonthlySales": 0.00029538012629426485,
+        "recentSales": 0.000692899262321703,
+        "daysUntilExpiry": 0.00016354904596015273,
+        "unitPrice": 0.0019354924556193923,
+        "pendingIncomingStock": 0.2484704653812657,
+        "isSeasonal": 0.0007836360704828797,
+        "medicineCategory_Chronic": 0.0,
+        "medicineCategory_Acute": 0.0,
+        "medicineCategory_Seasonal": 0.0,
+        "medicineCategory_General": 0.0,
+        "salesRate": 0.00036104370930275864,
+        "expectedConsumption": 0.157831942334605,
+        "stockToExpectedRatio": 0.5372988855374137,
+        "remainingMonths": 0.03965739985968542,
+        "salesTrend": 0.002953859442872526
       }
     },
     "Random Forest": {
@@ -98,72 +175,80 @@
       },
       "best_params": {
         "max_depth": "12",
-        "min_samples_leaf": "3"
+        "min_samples_leaf": "1"
       },
-      "cv_f1_macro": 0.9269801835521078,
-      "accuracy": 0.92125,
-      "f1_macro": 0.9217922669328239,
-      "f1_weighted": 0.922918256741206,
+      "cv_f1_macro": 0.9202549223780184,
+      "accuracy": 0.935,
+      "f1_macro": 0.9266021319366913,
+      "f1_weighted": 0.9355844924710667,
       "confusion_matrix": [
         [
-          284,
-          32,
-          0
+          312,
+          21,
+          1
         ],
         [
-          7,
-          235,
-          2
+          9,
+          165,
+          11
         ],
         [
           0,
-          22,
-          218
+          10,
+          271
         ]
       ],
       "classification_report": {
         "LOW": {
-          "precision": 0.9759450171821306,
-          "recall": 0.8987341772151899,
-          "f1-score": 0.9357495881383855,
-          "support": 316.0
+          "precision": 0.9719626168224299,
+          "recall": 0.9341317365269461,
+          "f1-score": 0.9526717557251908,
+          "support": 334.0
         },
         "MEDIUM": {
-          "precision": 0.8131487889273357,
-          "recall": 0.9631147540983607,
-          "f1-score": 0.8818011257035647,
-          "support": 244.0
+          "precision": 0.8418367346938775,
+          "recall": 0.8918918918918919,
+          "f1-score": 0.8661417322834646,
+          "support": 185.0
         },
         "HIGH": {
-          "precision": 0.990909090909091,
-          "recall": 0.9083333333333333,
-          "f1-score": 0.9478260869565217,
-          "support": 240.0
+          "precision": 0.9575971731448764,
+          "recall": 0.9644128113879004,
+          "f1-score": 0.9609929078014184,
+          "support": 281.0
         },
-        "accuracy": 0.92125,
+        "accuracy": 0.935,
         "macro avg": {
-          "precision": 0.926667632339519,
-          "recall": 0.9233940882156279,
-          "f1-score": 0.9217922669328239,
+          "precision": 0.923798841553728,
+          "recall": 0.9301454799355794,
+          "f1-score": 0.9266021319366913,
           "support": 800.0
         },
         "weighted avg": {
-          "precision": 0.9307813896825062,
-          "recall": 0.92125,
-          "f1-score": 0.922918256741206,
+          "precision": 0.9368251444884614,
+          "recall": 0.935,
+          "f1-score": 0.9355844924710667,
           "support": 800.0
         }
       },
       "importance_source": "native",
       "feature_importance": {
-        "currentStock": 0.12747475149943482,
-        "averageMonthlySales": 0.00891952900050104,
-        "recentSales": 0.009382583800028457,
-        "daysUntilExpiry": 0.02757719463251749,
-        "salesRate": 0.01687697215634644,
-        "expectedConsumption": 0.058381976683335356,
-        "stockToExpectedRatio": 0.7248436021667692,
-        "remainingMonths": 0.02654339006106734
+        "currentStock": 0.08259860307600693,
+        "averageMonthlySales": 0.015490809673455683,
+        "recentSales": 0.01455657224786645,
+        "daysUntilExpiry": 0.05189021111358968,
+        "unitPrice": 0.021886527014554843,
+        "pendingIncomingStock": 0.1944926486099288,
+        "isSeasonal": 0.0024441556469307017,
+        "medicineCategory_Chronic": 0.0024228684317296276,
+        "medicineCategory_Acute": 0.00253997328973008,
+        "medicineCategory_Seasonal": 0.001995237682657613,
+        "medicineCategory_General": 0.002069020010517959,
+        "salesRate": 0.023520310915185208,
+        "expectedConsumption": 0.08261729910056935,
+        "stockToExpectedRatio": 0.4283737953030855,
+        "remainingMonths": 0.05629528786092131,
+        "salesTrend": 0.016806680023270418
       }
     },
     "Extra Trees": {
@@ -172,73 +257,81 @@
         "min_samples_leaf": "[1, 2, 3]"
       },
       "best_params": {
-        "max_depth": "12",
+        "max_depth": "None",
         "min_samples_leaf": "1"
       },
-      "cv_f1_macro": 0.9014253568088173,
-      "accuracy": 0.90375,
-      "f1_macro": 0.9025331141635382,
-      "f1_weighted": 0.9037006302005366,
+      "cv_f1_macro": 0.8922217859275375,
+      "accuracy": 0.9225,
+      "f1_macro": 0.9114126565036066,
+      "f1_weighted": 0.9223426160260578,
       "confusion_matrix": [
         [
-          297,
+          314,
           19,
-          0
+          1
         ],
         [
-          34,
-          203,
-          7
+          18,
+          154,
+          13
         ],
         [
-          0,
-          17,
-          223
+          1,
+          10,
+          270
         ]
       ],
       "classification_report": {
         "LOW": {
-          "precision": 0.8972809667673716,
-          "recall": 0.939873417721519,
-          "f1-score": 0.9180834621329211,
-          "support": 316.0
+          "precision": 0.9429429429429429,
+          "recall": 0.9401197604790419,
+          "f1-score": 0.9415292353823088,
+          "support": 334.0
         },
         "MEDIUM": {
-          "precision": 0.8493723849372385,
-          "recall": 0.8319672131147541,
-          "f1-score": 0.8405797101449275,
-          "support": 244.0
+          "precision": 0.8415300546448088,
+          "recall": 0.8324324324324325,
+          "f1-score": 0.8369565217391305,
+          "support": 185.0
         },
         "HIGH": {
-          "precision": 0.9695652173913043,
-          "recall": 0.9291666666666667,
-          "f1-score": 0.948936170212766,
-          "support": 240.0
+          "precision": 0.9507042253521126,
+          "recall": 0.9608540925266904,
+          "f1-score": 0.9557522123893806,
+          "support": 281.0
         },
-        "accuracy": 0.90375,
+        "accuracy": 0.9225,
         "macro avg": {
-          "precision": 0.9054061896986382,
-          "recall": 0.9003357658343133,
-          "f1-score": 0.9025331141635382,
+          "precision": 0.9117257409799547,
+          "recall": 0.9111354284793883,
+          "f1-score": 0.9114126565036066,
           "support": 800.0
         },
         "weighted avg": {
-          "precision": 0.9043541244963608,
-          "recall": 0.90375,
-          "f1-score": 0.9037006302005366,
+          "precision": 0.9222173629702202,
+          "recall": 0.9225,
+          "f1-score": 0.9223426160260578,
           "support": 800.0
         }
       },
       "importance_source": "native",
       "feature_importance": {
-        "currentStock": 0.2572866822651985,
-        "averageMonthlySales": 0.018145629438531062,
-        "recentSales": 0.01651629798686997,
-        "daysUntilExpiry": 0.030526091325028547,
-        "salesRate": 0.021948482012550417,
-        "expectedConsumption": 0.055313014483046166,
-        "stockToExpectedRatio": 0.5629338306387995,
-        "remainingMonths": 0.03732997184997564
+        "currentStock": 0.15577756414351082,
+        "averageMonthlySales": 0.03599034907030725,
+        "recentSales": 0.03306594806955246,
+        "daysUntilExpiry": 0.06508722680624464,
+        "unitPrice": 0.03491129819835473,
+        "pendingIncomingStock": 0.16770369383946068,
+        "isSeasonal": 0.008517185344691385,
+        "medicineCategory_Chronic": 0.008497969215553009,
+        "medicineCategory_Acute": 0.008264417667612772,
+        "medicineCategory_Seasonal": 0.006238882655012823,
+        "medicineCategory_General": 0.00749854451465115,
+        "salesRate": 0.03951984062556173,
+        "expectedConsumption": 0.07552599438587838,
+        "stockToExpectedRatio": 0.2568530338350399,
+        "remainingMonths": 0.06437484290317574,
+        "salesTrend": 0.03217320872539259
       }
     },
     "Gradient Boosting": {
@@ -250,72 +343,80 @@
       "best_params": {
         "learning_rate": "0.1",
         "max_depth": "3",
-        "n_estimators": "100"
+        "n_estimators": "200"
       },
-      "cv_f1_macro": 0.9231770935199899,
-      "accuracy": 0.9075,
-      "f1_macro": 0.9079074735035088,
-      "f1_weighted": 0.9089784775938995,
+      "cv_f1_macro": 0.9178239856965692,
+      "accuracy": 0.935,
+      "f1_macro": 0.9274221565424802,
+      "f1_weighted": 0.9361155790619895,
       "confusion_matrix": [
         [
-          283,
-          33,
-          0
+          310,
+          23,
+          1
         ],
         [
-          15,
-          223,
-          6
+          6,
+          170,
+          9
         ],
         [
           0,
-          20,
-          220
+          13,
+          268
         ]
       ],
       "classification_report": {
         "LOW": {
-          "precision": 0.9496644295302014,
-          "recall": 0.8955696202531646,
-          "f1-score": 0.9218241042345277,
-          "support": 316.0
+          "precision": 0.9810126582278481,
+          "recall": 0.9281437125748503,
+          "f1-score": 0.9538461538461539,
+          "support": 334.0
         },
         "MEDIUM": {
-          "precision": 0.8079710144927537,
-          "recall": 0.9139344262295082,
-          "f1-score": 0.8576923076923076,
-          "support": 244.0
+          "precision": 0.8252427184466019,
+          "recall": 0.918918918918919,
+          "f1-score": 0.8695652173913043,
+          "support": 185.0
         },
         "HIGH": {
-          "precision": 0.9734513274336283,
-          "recall": 0.9166666666666666,
-          "f1-score": 0.944206008583691,
-          "support": 240.0
+          "precision": 0.9640287769784173,
+          "recall": 0.9537366548042705,
+          "f1-score": 0.9588550983899821,
+          "support": 281.0
         },
-        "accuracy": 0.9075,
+        "accuracy": 0.935,
         "macro avg": {
-          "precision": 0.9103622571521944,
-          "recall": 0.9087235710497797,
-          "f1-score": 0.9079074735035088,
+          "precision": 0.9234280512176225,
+          "recall": 0.9335997620993467,
+          "f1-score": 0.9274221565424802,
           "support": 800.0
         },
         "weighted avg": {
-          "precision": 0.913584007314808,
-          "recall": 0.9075,
-          "f1-score": 0.9089784775938995,
+          "precision": 0.9390252713645723,
+          "recall": 0.935,
+          "f1-score": 0.9361155790619895,
           "support": 800.0
         }
       },
       "importance_source": "native",
       "feature_importance": {
-        "currentStock": 0.0014523322202354826,
-        "averageMonthlySales": 0.0012998834739678415,
-        "recentSales": 0.0019281097684377415,
-        "daysUntilExpiry": 0.001864410474528894,
-        "salesRate": 0.0023344505529488187,
-        "expectedConsumption": 0.003108677713441952,
-        "stockToExpectedRatio": 0.9861780864936359,
-        "remainingMonths": 0.0018340493028032368
+        "currentStock": 0.007127252523627463,
+        "averageMonthlySales": 0.0009286851257720483,
+        "recentSales": 0.001075964425015082,
+        "daysUntilExpiry": 0.01666772036315301,
+        "unitPrice": 0.0069265196571604865,
+        "pendingIncomingStock": 0.2543657298705093,
+        "isSeasonal": 4.4143087052179126e-05,
+        "medicineCategory_Chronic": 0.00011211794293737952,
+        "medicineCategory_Acute": 0.00027086074432814653,
+        "medicineCategory_Seasonal": 5.2089367823326304e-05,
+        "medicineCategory_General": 0.0003281345810153197,
+        "salesRate": 0.0015540505498003892,
+        "expectedConsumption": 0.1431083763384144,
+        "stockToExpectedRatio": 0.5384902903908081,
+        "remainingMonths": 0.026304625613908915,
+        "salesTrend": 0.0026434394186744684
       }
     },
     "Hist Gradient Boosting": {
@@ -324,73 +425,81 @@
         "max_leaf_nodes": "[15, 31]"
       },
       "best_params": {
-        "max_iter": "200",
-        "max_leaf_nodes": "31"
+        "max_iter": "100",
+        "max_leaf_nodes": "15"
       },
-      "cv_f1_macro": 0.9154102898409083,
-      "accuracy": 0.90875,
-      "f1_macro": 0.9081270970289107,
-      "f1_weighted": 0.9096330163226773,
+      "cv_f1_macro": 0.9212350758633577,
+      "accuracy": 0.94625,
+      "f1_macro": 0.9399257245596021,
+      "f1_weighted": 0.9469086350487937,
       "confusion_matrix": [
         [
-          291,
-          25,
-          0
+          312,
+          21,
+          1
         ],
         [
-          21,
-          216,
+          6,
+          172,
           7
         ],
         [
           0,
-          20,
-          220
+          8,
+          273
         ]
       ],
       "classification_report": {
         "LOW": {
-          "precision": 0.9326923076923077,
-          "recall": 0.9208860759493671,
-          "f1-score": 0.9267515923566879,
-          "support": 316.0
+          "precision": 0.9811320754716981,
+          "recall": 0.9341317365269461,
+          "f1-score": 0.9570552147239264,
+          "support": 334.0
         },
         "MEDIUM": {
-          "precision": 0.8275862068965517,
-          "recall": 0.8852459016393442,
-          "f1-score": 0.8554455445544554,
-          "support": 244.0
+          "precision": 0.8557213930348259,
+          "recall": 0.9297297297297298,
+          "f1-score": 0.8911917098445595,
+          "support": 185.0
         },
         "HIGH": {
-          "precision": 0.9691629955947136,
-          "recall": 0.9166666666666666,
-          "f1-score": 0.9421841541755889,
-          "support": 240.0
+          "precision": 0.9715302491103203,
+          "recall": 0.9715302491103203,
+          "f1-score": 0.9715302491103203,
+          "support": 281.0
         },
-        "accuracy": 0.90875,
+        "accuracy": 0.94625,
         "macro avg": {
-          "precision": 0.9098138367278578,
-          "recall": 0.907599548085126,
-          "f1-score": 0.9081270970289107,
+          "precision": 0.9361279058722815,
+          "recall": 0.9451305717889987,
+          "f1-score": 0.9399257245596021,
           "support": 800.0
         },
         "weighted avg": {
-          "precision": 0.9115761533203239,
-          "recall": 0.90875,
-          "f1-score": 0.9096330163226773,
+          "precision": 0.9487582136487375,
+          "recall": 0.94625,
+          "f1-score": 0.9469086350487937,
           "support": 800.0
         }
       },
       "importance_source": "permutation",
       "feature_importance": {
-        "currentStock": -0.0009523641040365183,
-        "averageMonthlySales": -0.003523863867479404,
-        "recentSales": -0.0043153922782769305,
-        "daysUntilExpiry": -0.00029065089628947937,
-        "salesRate": -0.0008450340761418263,
-        "expectedConsumption": -0.0029583079063655094,
-        "stockToExpectedRatio": 0.5736615964502793,
-        "remainingMonths": 0.0
+        "currentStock": 0.0025347154388607684,
+        "averageMonthlySales": 0.0010900511787598432,
+        "recentSales": 0.0016556009097310254,
+        "daysUntilExpiry": 0.01874259192046268,
+        "unitPrice": 0.0005497930057513755,
+        "pendingIncomingStock": 0.22585493433892906,
+        "isSeasonal": -0.0007203119913169242,
+        "medicineCategory_Chronic": -0.0016641932844935424,
+        "medicineCategory_Acute": 0.0,
+        "medicineCategory_Seasonal": 0.0013896678638012805,
+        "medicineCategory_General": 9.825961034932717e-05,
+        "salesRate": 0.0074481439935667245,
+        "expectedConsumption": 0.1492168492355976,
+        "stockToExpectedRatio": 0.46428352244473636,
+        "remainingMonths": 0.0,
+        "salesTrend": 0.0017138869520162635
       }
     },
     "Logistic Regression": {
@@ -400,81 +509,89 @@
       "best_params": {
         "estimator__C": "10"
       },
-      "cv_f1_macro": 0.9089718909087742,
-      "accuracy": 0.89625,
-      "f1_macro": 0.8943004708174365,
-      "f1_weighted": 0.8960856197743324,
+      "cv_f1_macro": 0.8678607243880646,
+      "accuracy": 0.8925,
+      "f1_macro": 0.8755753443153479,
+      "f1_weighted": 0.8895827533593661,
       "confusion_matrix": [
         [
-          291,
-          25,
-          0
+          322,
+          11,
+          1
         ],
         [
-          28,
-          201,
-          15
+          48,
+          128,
+          9
         ],
         [
-          0,
-          15,
-          225
+          10,
+          7,
+          264
         ]
       ],
       "classification_report": {
         "LOW": {
-          "precision": 0.9122257053291536,
-          "recall": 0.9208860759493671,
-          "f1-score": 0.9165354330708662,
-          "support": 316.0
+          "precision": 0.8473684210526315,
+          "recall": 0.9640718562874252,
+          "f1-score": 0.9019607843137255,
+          "support": 334.0
         },
         "MEDIUM": {
-          "precision": 0.8340248962655602,
-          "recall": 0.8237704918032787,
-          "f1-score": 0.8288659793814434,
-          "support": 244.0
+          "precision": 0.8767123287671232,
+          "recall": 0.6918918918918919,
+          "f1-score": 0.7734138972809668,
+          "support": 185.0
         },
         "HIGH": {
-          "precision": 0.9375,
-          "recall": 0.9375,
-          "f1-score": 0.9375,
-          "support": 240.0
+          "precision": 0.9635036496350365,
+          "recall": 0.9395017793594306,
+          "f1-score": 0.9513513513513514,
+          "support": 281.0
         },
-        "accuracy": 0.89625,
+        "accuracy": 0.8925,
         "macro avg": {
-          "precision": 0.8945835338649046,
-          "recall": 0.8940521892508819,
-          "f1-score": 0.8943004708174365,
+          "precision": 0.8958614664849304,
+          "recall": 0.8651551758462492,
+          "f1-score": 0.8755753443153479,
           "support": 800.0
         },
         "weighted avg": {
-          "precision": 0.8959567469660115,
-          "recall": 0.89625,
-          "f1-score": 0.8960856197743324,
+          "precision": 0.8949466987511775,
+          "recall": 0.8925,
+          "f1-score": 0.8895827533593661,
           "support": 800.0
         }
       },
       "importance_source": "permutation",
       "feature_importance": {
-        "currentStock": 0.019502435734265734,
-        "averageMonthlySales": -0.0014833482274845711,
-        "recentSales": -0.0020351175645768826,
-        "daysUntilExpiry": -0.0010277461590185277,
-        "salesRate": 0.0005825017118362919,
-        "expectedConsumption": 0.01540417855069669,
-        "stockToExpectedRatio": 0.5478096818077753,
-        "remainingMonths": -0.0010277461590185277
+        "currentStock": 0.46157567300356944,
+        "averageMonthlySales": -0.002198805366578882,
+        "recentSales": 0.0012648638649689127,
+        "daysUntilExpiry": 0.001417396419878547,
+        "unitPrice": 0.0020554317231800344,
+        "pendingIncomingStock": 0.21307027959242256,
+        "isSeasonal": -0.00604813446530883,
+        "medicineCategory_Chronic": -0.002998542146057792,
+        "medicineCategory_Acute": -0.0007939360506183935,
+        "medicineCategory_Seasonal": 0.00013504467722582624,
+        "medicineCategory_General": -0.002775007393414497,
+        "salesRate": -0.0030401020174734006,
+        "expectedConsumption": 0.43696645333905,
+        "stockToExpectedRatio": 0.0009404715242111283,
+        "remainingMonths": 0.001417396419878547,
+        "salesTrend": 0.001175374773773985
       }
     }
   },
   "chosen_model": {
-    "name": "Random Forest",
-    "accuracy": 0.92125,
-    "f1_macro": 0.9217922669328239,
+    "name": "Hist Gradient Boosting",
+    "accuracy": 0.94625,
+    "f1_macro": 0.9399257245596021,
     "selection_rule": "highest test F1 macro, then highest accuracy, then highest CV F1 macro",
     "best_params": {
-      "max_depth": "12",
-      "min_samples_leaf": "3"
+      "max_iter": "100",
+      "max_leaf_nodes": "15"
     }
   }
 }

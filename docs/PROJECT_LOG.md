@@ -12,6 +12,17 @@ Ask the mentor whether the plan can end in Dec or Jan. If the project is done be
 
 ## Progress Log (Point 7) - newest first
 
+### 2026-12-11 - messy-data hardening and richer expiry features
+- Done: expanded the synthetic generator with `medicineCategory`, `isSeasonal`, `unitPrice`, and `pendingIncomingStock`; regenerated 4,000 rows with zero-sales, expired, out-of-stock, high-stock/short-expiry, and seasonal-dip edge cases.
+- Done: added `salesTrend = recentSales / (averageMonthlySales + 1e-6)` plus category one-hot encoding and seasonality to `app/features.py`; the model now receives 16 features.
+- Done: added `app/cleanup.py` for messy inputs: missing `recentSales` -> average sales, category normalization/fallback to `General`, safe defaults for new optional fields, non-finite/negative clamping, expired -> HIGH, and out-of-stock -> LOW. Expired overrides out-of-stock.
+- Results: dataset class balance LOW 41.8% / MEDIUM 23.2% / HIGH 35.1%; full rule agreement 92.65%; held-out test rule agreement 93.00%. Hist Gradient Boosting chosen with accuracy 0.9463 and macro F1 0.9399 (`max_iter=100`, `max_leaf_nodes=15`).
+- Done: regenerated `models/risk_model.pkl`, `models/model_metadata.json`, and all reports with the new feature order, cleanup rules, category/edge-case counts, and metrics.
+- Verified: 20/20 pytest tests pass; live TestClient smoke test returned `model_loaded:true`, model-backed HIGH, expired HIGH override, and out-of-stock LOW override.
+- Decisions: keep the core stock/sales/expiry fields required; allow new fields to be optional and sanitized; include pending incoming stock in the risk heuristic; use expired precedence; keep one deployed model (chosen best), not all compared models live.
+- Blockers: none for the ML core. Spring Boot integration testing still pending.
+- Next: send the expanded request contract to Abhinandan, test backend integration, run deployment smoke test, and update viva notes from `reports/REPORTS_INDEX.md`.
+
 ### 2026-11-27 - expanded model comparison and reports
 - Done: rewrote `ai-service/train_model.py` to test six suitable model families (Decision Tree, Random Forest, Extra Trees, Gradient Boosting, Hist Gradient Boosting, Logistic Regression) with small hyperparameter grids and 3-fold stratified CV on the training split.
 - Results: Decision Tree 0.9125 accuracy / 0.9127 F1 macro; Random Forest 0.9213 / 0.9218; Extra Trees 0.9038 / 0.9025; Gradient Boosting 0.9075 / 0.9079; Hist Gradient Boosting 0.9087 / 0.9081; Logistic Regression 0.8962 / 0.8943. Random Forest chosen with `max_depth=12`, `min_samples_leaf=3`.

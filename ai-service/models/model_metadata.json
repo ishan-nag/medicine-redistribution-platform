@@ -1,21 +1,67 @@
 {
-  "model_type": "Random Forest",
+  "model_type": "Hist Gradient Boosting",
   "raw_feature_order": [
     "currentStock",
     "averageMonthlySales",
     "recentSales",
-    "daysUntilExpiry"
+    "daysUntilExpiry",
+    "unitPrice",
+    "pendingIncomingStock",
+    "medicineCategory",
+    "isSeasonal"
+  ],
+  "numeric_feature_order": [
+    "currentStock",
+    "averageMonthlySales",
+    "recentSales",
+    "daysUntilExpiry",
+    "unitPrice",
+    "pendingIncomingStock"
   ],
   "model_feature_order": [
     "currentStock",
     "averageMonthlySales",
     "recentSales",
     "daysUntilExpiry",
+    "unitPrice",
+    "pendingIncomingStock",
+    "isSeasonal",
+    "medicineCategory_Chronic",
+    "medicineCategory_Acute",
+    "medicineCategory_Seasonal",
+    "medicineCategory_General",
     "salesRate",
     "expectedConsumption",
     "stockToExpectedRatio",
-    "remainingMonths"
+    "remainingMonths",
+    "salesTrend"
   ],
+  "medicine_categories": [
+    "Chronic",
+    "Acute",
+    "Seasonal",
+    "General"
+  ],
+  "categorical_encoding": "one-hot medicineCategory plus boolean isSeasonal",
+  "derived_features": {
+    "salesRate": "0.7 * averageMonthlySales + 0.3 * recentSales",
+    "expectedConsumption": "salesRate * (daysUntilExpiry / 30)",
+    "stockToExpectedRatio": "currentStock / (expectedConsumption + 1e-6)",
+    "remainingMonths": "daysUntilExpiry / 30",
+    "salesTrend": "recentSales / (averageMonthlySales + 1e-6)"
+  },
+  "cleanup_rules": {
+    "recentSales": "missing or blank -> averageMonthlySales",
+    "medicineCategory": "case-insensitive, whitespace stripped; unknown or blank -> General",
+    "unitPrice": "missing -> 0.0",
+    "pendingIncomingStock": "missing -> 0",
+    "isSeasonal": "missing -> false",
+    "non_numeric_or_non_finite": "coerced to safe defaults",
+    "negative_numbers": "clamped to zero",
+    "daysUntilExpiry<=0": "HIGH, model skipped (expired)",
+    "currentStock<=0": "LOW, model skipped (out of stock)",
+    "edge_case_precedence": "expired overrides out-of-stock"
+  },
   "label_map": {
     "LOW": 0,
     "MEDIUM": 1,
@@ -30,10 +76,10 @@
   "test_size": 0.2,
   "cv_folds": 3,
   "best_params": {
-    "max_depth": "12",
-    "min_samples_leaf": "3"
+    "max_iter": "100",
+    "max_leaf_nodes": "15"
   },
-  "accuracy": 0.92125,
-  "f1_macro": 0.9217922669328239,
-  "cv_f1_macro": 0.9269801835521078
+  "accuracy": 0.94625,
+  "f1_macro": 0.9399257245596021,
+  "cv_f1_macro": 0.9212350758633577
 }

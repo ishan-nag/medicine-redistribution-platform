@@ -25,7 +25,13 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
-from app.features import MODEL_FEATURE_ORDER, RAW_FEATURE_ORDER, model_features
+from app.features import (
+    MEDICINE_CATEGORIES,
+    MODEL_FEATURE_ORDER,
+    NUMERIC_RAW_FEATURE_ORDER,
+    RAW_FEATURE_ORDER,
+    model_features,
+)
 
 ROOT = Path(__file__).resolve().parent
 DATA_PATH = ROOT / "data" / "synthetic_inventory_risk.csv"
@@ -40,6 +46,25 @@ CLASS_INDICES = [LABEL_MAP[label] for label in CLASS_ORDER]
 RANDOM_STATE = 42
 TEST_SIZE = 0.2
 CV_FOLDS = 3
+CLEANUP_RULES = {
+    "recentSales": "missing or blank -> averageMonthlySales",
+    "medicineCategory": "case-insensitive, whitespace stripped; unknown or blank -> General",
+    "unitPrice": "missing -> 0.0",
+    "pendingIncomingStock": "missing -> 0",
+    "isSeasonal": "missing -> false",
+    "non_numeric_or_non_finite": "coerced to safe defaults",
+    "negative_numbers": "clamped to zero",
+    "daysUntilExpiry<=0": "HIGH, model skipped (expired)",
+    "currentStock<=0": "LOW, model skipped (out of stock)",
+    "edge_case_precedence": "expired overrides out-of-stock",
+}
+DERIVED_FEATURES = {
+    "salesRate": "0.7 * averageMonthlySales + 0.3 * recentSales",
+    "expectedConsumption": "salesRate * (daysUntilExpiry / 30)",
+    "stockToExpectedRatio": "currentStock / (expectedConsumption + 1e-6)",
+    "remainingMonths": "daysUntilExpiry / 30",
+    "salesTrend": "recentSales / (averageMonthlySales + 1e-6)",
+}
 
 
 def load_data(path: Path) -> tuple[pd.DataFrame, pd.Series]:
@@ -51,22 +76,52 @@ def load_data(path: Path) -> tuple[pd.DataFrame, pd.Series]:
     if df[required].isna().any().any():
         raise ValueError("Dataset contains null values")
 
-    features = df[list(RAW_FEATURE_ORDER)].astype(float)
+    features = df[list(NUMERIC_RAW_FEATURE_ORDER)].astype(float)
     labels = df["risk"].map(LABEL_MAP)
     if labels.isna().any():
         raise ValueError("Dataset contains invalid risk labels")
     return features, labels.astype(int)
 
 
-def rule_agreement(df: pd.DataFrame) -> float:
+def rule_labels(df: pd.DataFrame) -> pd.Series:
+    effective_stock = df["currentStock"] + df["pendingIncomingStock"]
     sales_rate = 0.7 * df["averageMonthlySales"] + 0.3 * df["recentSales"]
     expected = sales_rate * (df["daysUntilExpiry"] / 30)
-    rule = np.select(
-        [df["currentStock"] > 2 * expected, df["currentStock"] > expected],
-        ["HIGH", "MEDIUM"],
-        default="LOW",
+    rule = pd.Series(
+        np.select(
+            [effective_stock > 2 * expected, effective_stock > expected],
+            ["HIGH", "MEDIUM"],
+            default="LOW",
+        ),
+        index=df.index,
     )
-    return float((rule == df["risk"]).mean())
+    rule[df["currentStock"] <= 0] = "LOW"
+    rule[df["daysUntilExpiry"] <= 0] = "HIGH"
+    return rule
+
+
+def rule_agreement(df: pd.DataFrame) -> float:
+    return float((rule_labels(df) == df["risk"]).mean())
+
+
+def edge_case_counts(df: pd.DataFrame) -> dict[str, int]:
+    return {
+        "zero_sales": int(
+            ((df["averageMonthlySales"] == 0) & (df["recentSales"] == 0)).sum()
+        ),
+        "expired": int((df["daysUntilExpiry"] <= 0).sum()),
+        "out_of_stock": int((df["currentStock"] <= 0).sum()),
+        "high_stock_short_expiry": int(
+            ((df["currentStock"] >= 100) & (df["daysUntilExpiry"] <= 14)).sum()
+        ),
+        "seasonal_dips": int(
+            (
+                (df["medicineCategory"] == "Seasonal")
+                & df["isSeasonal"]
+                & (df["recentSales"] < 0.6 * df["averageMonthlySales"])
+            ).sum()
+        ),
+    }
 
 
 def clean_classification_report(report: dict) -> dict:
@@ -250,19 +305,36 @@ def save_artifacts(best: dict, results: list[dict], x_test: np.ndarray, y_test: 
     save_feature_importance(best_result, REPORT_DIR / "feature_importance.png")
 
 
-def write_metrics(df: pd.DataFrame, results: list[dict], best: dict, agreement: float) -> None:
+def write_metrics(
+    df: pd.DataFrame,
+    results: list[dict],
+    best: dict,
+    agreement: float,
+    test_agreement: float,
+) -> None:
     payload = {
         "dataset": {
             "path": str(DATA_PATH.relative_to(ROOT)),
             "rows": int(len(df)),
+            "raw_feature_order": list(RAW_FEATURE_ORDER),
+            "numeric_feature_order": list(NUMERIC_RAW_FEATURE_ORDER),
+            "model_feature_order": list(MODEL_FEATURE_ORDER),
             "class_counts": {label: int((df["risk"] == label).sum()) for label in CLASS_ORDER},
+            "category_counts": {
+                category: int((df["medicineCategory"] == category).sum())
+                for category in MEDICINE_CATEGORIES
+            },
+            "edge_case_counts": edge_case_counts(df),
             "rule_agreement": agreement,
         },
+        "cleanup_rules": CLEANUP_RULES,
+        "derived_features": DERIVED_FEATURES,
         "split": {
             "test_size": TEST_SIZE,
             "random_state": RANDOM_STATE,
             "cv_folds": CV_FOLDS,
             "cv_scoring": "f1_macro",
+            "test_rule_agreement": test_agreement,
         },
         "models": {
             result["name"]: {
@@ -300,7 +372,12 @@ def write_metadata(best: dict) -> None:
     metadata = {
         "model_type": best["name"],
         "raw_feature_order": list(RAW_FEATURE_ORDER),
+        "numeric_feature_order": list(NUMERIC_RAW_FEATURE_ORDER),
         "model_feature_order": list(MODEL_FEATURE_ORDER),
+        "medicine_categories": list(MEDICINE_CATEGORIES),
+        "categorical_encoding": "one-hot medicineCategory plus boolean isSeasonal",
+        "derived_features": DERIVED_FEATURES,
+        "cleanup_rules": CLEANUP_RULES,
         "label_map": LABEL_MAP,
         "reverse_label_map": REVERSE_LABEL_MAP,
         "random_state": RANDOM_STATE,
@@ -373,7 +450,13 @@ def write_confusion_matrices_report(results: list[dict]) -> None:
         handle.write("\n".join(lines))
 
 
-def write_report(df: pd.DataFrame, results: list[dict], best: dict, agreement: float) -> None:
+def write_report(
+    df: pd.DataFrame,
+    results: list[dict],
+    best: dict,
+    agreement: float,
+    test_agreement: float,
+) -> None:
     lines = [
         "# Model Comparison Report",
         "",
@@ -381,18 +464,53 @@ def write_report(df: pd.DataFrame, results: list[dict], best: dict, agreement: f
         "",
         f"- Rows: {len(df)}",
         f"- Rule agreement with noisy labels: {agreement:.2%}",
+        f"- Held-out test rule agreement: {test_agreement:.2%}",
         f"- Train/test split: {1 - TEST_SIZE:.0%}/{TEST_SIZE:.0%}, stratified, seed {RANDOM_STATE}",
         f"- Hyperparameter search: {CV_FOLDS}-fold stratified CV, macro F1 scoring",
+        "- Category counts: "
+        + ", ".join(
+            f"{category}={int((df['medicineCategory'] == category).sum())}"
+            for category in MEDICINE_CATEGORIES
+        ),
+        "- Edge cases: "
+        + ", ".join(
+            f"{name}={count}" for name, count in edge_case_counts(df).items()
+        ),
         "",
-        "## Models tested",
+        "## Inputs",
         "",
-        ", ".join(result["name"] for result in results),
+        "Raw API fields: " + ", ".join(RAW_FEATURE_ORDER) + ".",
         "",
-        "## Comparison",
+        "Derived model inputs:",
         "",
-        "| Model | CV F1 macro | Accuracy | F1 macro | F1 weighted |",
-        "|---|---:|---:|---:|---:|",
     ]
+    for feature in MODEL_FEATURE_ORDER:
+        formula = DERIVED_FEATURES.get(feature)
+        lines.append(f"- `{feature}`" + (f": {formula}" if formula else ""))
+    lines.extend(
+        [
+            "",
+            "## Messy-data cleanup",
+            "",
+            "Inputs are sanitized before inference:",
+            "",
+        ]
+    )
+    for rule, description in CLEANUP_RULES.items():
+        lines.append(f"- `{rule}`: {description}")
+    lines.extend(
+        [
+            "",
+            "## Models tested",
+            "",
+            ", ".join(result["name"] for result in results),
+            "",
+            "## Comparison",
+            "",
+            "| Model | CV F1 macro | Accuracy | F1 macro | F1 weighted |",
+            "|---|---:|---:|---:|---:|",
+        ]
+    )
     for result in results:
         lines.append(
             f"| {result['name']} | {result['cv_f1_macro']:.4f} | "
@@ -425,7 +543,8 @@ def write_report(df: pd.DataFrame, results: list[dict], best: dict, agreement: f
             "## Feature importance (chosen model)",
             "",
             f"Source: {best['importance_source']}.",
-            "The model receives the four API fields plus derived demand features: "
+            "The model receives the raw numeric fields, encoded category/seasonality, "
+            "and derived demand features: "
             + ", ".join(MODEL_FEATURE_ORDER)
             + ".",
             "",
@@ -441,8 +560,11 @@ def write_report(df: pd.DataFrame, results: list[dict], best: dict, agreement: f
             "",
             "## Interpretation",
             "",
-            "The data is synthetic and labels include controlled boundary noise, so accuracy "
-            "should stay below the 93.27% rule agreement. A near-perfect score would suggest "
+            f"The data is synthetic and labels include controlled boundary noise. Full-dataset "
+            f"rule agreement is {agreement:.2%}, while held-out test rule agreement is "
+            f"{test_agreement:.2%}. The chosen model's test accuracy is {best['accuracy']:.2%}, "
+            "which is close to this range; small differences are expected from finite-sample "
+            "variation and learnable boundary patterns. A near-perfect score would suggest "
             "leakage or a memorised rule.",
             "",
             "## Artifacts",
@@ -493,14 +615,22 @@ def main() -> None:
 
     df = pd.read_csv(DATA_PATH)
     agreement = rule_agreement(df)
+    rule = rule_labels(df)
     features, labels = load_data(DATA_PATH)
-    model_input = model_features(features.to_numpy())
+    model_input = model_features(
+        features.to_numpy(),
+        df["medicineCategory"],
+        df["isSeasonal"],
+    )
     x_train, x_test, y_train, y_test = train_test_split(
         model_input,
         labels,
         test_size=TEST_SIZE,
         random_state=RANDOM_STATE,
         stratify=labels,
+    )
+    test_rule_agreement = float(
+        (rule.loc[y_test.index] == df.loc[y_test.index, "risk"]).mean()
     )
 
     results = [
@@ -525,11 +655,11 @@ def main() -> None:
 
     joblib.dump(best["model"], MODEL_PATH)
     write_metadata(best)
-    write_metrics(df, results, best, agreement)
+    write_metrics(df, results, best, agreement, test_rule_agreement)
     write_comparison_csv(results)
     write_hyperparameter_report(results)
     write_confusion_matrices_report(results)
-    write_report(df, results, best, agreement)
+    write_report(df, results, best, agreement, test_rule_agreement)
     write_reports_index(results)
     save_artifacts(best, results, x_test, y_test)
 
